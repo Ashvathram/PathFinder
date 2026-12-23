@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HAS_SERVER } from '../account/enabled'
 import { generate } from '../core/generate'
 import { cloneMap, createMap } from '../core/map'
 import { DEFAULT_OPTIONS } from '../core/storage'
@@ -152,11 +153,19 @@ export function Home() {
           <p>The benchmark runs in your browser and shows which algorithms explore least, cost most and finish first.</p>
           <a className="btn" href="#/benchmark">Open the benchmark</a>
         </div>
-        <div>
-          <h2>Try today’s map</h2>
-          <p>Everyone gets the same map each day. Draw your own route and see how close you come to the best one. It’s in the menu on the map page.</p>
-          <a className="btn" href="#/app">Open the map</a>
-        </div>
+        {HAS_SERVER ? (
+          <div>
+            <h2>Try today’s map</h2>
+            <p>Everyone gets the same map each day. Draw your own route and see how close you come to the best one. It’s in the menu on the map page.</p>
+            <a className="btn" href="#/app">Open the map</a>
+          </div>
+        ) : (
+          <div>
+            <h2>Send someone your map</h2>
+            <p>Draw a map, pick an algorithm and copy the link. The whole map travels in the link, so there’s nothing to sign up for.</p>
+            <a className="btn" href="#/app">Open the map</a>
+          </div>
+        )}
       </section>
     </Page>
   )

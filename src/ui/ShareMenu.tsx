@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { HAS_SERVER } from '../account/enabled'
 import type { Account } from '../account/useAccount'
 import { linkTo } from '../share/code'
 import { saveImage, saveVideo, videoFormat, type Picture } from '../share/export'
@@ -44,26 +45,28 @@ export function ShareMenu({ account, getCode, picture, position, say }: Props) {
   }
 
   return (
-    <Popover className="menu" label="Share and save" trigger={<Icon name="share" />}>
+    <Popover className="menu" label={HAS_SERVER ? 'Share and save' : 'Share'} trigger={<Icon name="share" />}>
       {(close) => (
         <div className="menu-body">
           <button type="button" className="btn primary wide" onClick={() => void copy()}>Copy link</button>
           {link && <input id="share-link" className="field" readOnly value={link} aria-label="Link to this map" onFocus={(e) => e.target.select()} autoFocus />}
-          <form
-            onSubmit={async (event) => {
-              event.preventDefault()
-              if (!account.user) return setAsking(true)
-              await account.saveMap(name.trim(), await getCode())
-              setName('')
-              close()
-            }}
-          >
-            <label htmlFor="map-name">Save to my maps</label>
-            <div className="field-row">
-              <input id="map-name" className="field" required pattern=".*\S.*" maxLength={60} placeholder="Name this map" value={name} onChange={(e) => setName(e.target.value)} />
-              <button type="submit" className="btn">Save</button>
-            </div>
-          </form>
+          {HAS_SERVER && (
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault()
+                if (!account.user) return setAsking(true)
+                await account.saveMap(name.trim(), await getCode())
+                setName('')
+                close()
+              }}
+            >
+              <label htmlFor="map-name">Save to my maps</label>
+              <div className="field-row">
+                <input id="map-name" className="field" required pattern=".*\S.*" maxLength={60} placeholder="Name this map" value={name} onChange={(e) => setName(e.target.value)} />
+                <button type="submit" className="btn">Save</button>
+              </div>
+            </form>
+          )}
           {asking && !account.user && (
             <>
               <p className="quiet">Sign in to keep named maps. This one will be saved as soon as you’re back.</p>

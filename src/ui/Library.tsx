@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HAS_SERVER } from '../account/enabled'
 import type { NamedMap } from '../account/api'
 import type { Account } from '../account/useAccount'
 import type { Theme } from '../render/palette'
@@ -26,11 +27,13 @@ export function Library({ account, theme, onOpen, onClose, say }: Props) {
     navigator.clipboard.writeText(linkTo(code)).then(() => say('Link copied.'), () => say('This browser didn’t allow copying. Open the map and use Share.'))
 
   return (
-    <Dialog title="My maps and history" wide onClose={onClose}>
-      <div className="segments">
-        <button type="button" aria-pressed={tab === 'maps'} onClick={() => setTab('maps')}>Saved maps</button>
-        <button type="button" aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>History</button>
-      </div>
+    <Dialog title={HAS_SERVER ? 'My maps and history' : 'Run history'} wide onClose={onClose}>
+      {HAS_SERVER && (
+        <div className="segments">
+          <button type="button" aria-pressed={tab === 'maps'} onClick={() => setTab('maps')}>Saved maps</button>
+          <button type="button" aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>History</button>
+        </div>
+      )}
 
       {tab === 'maps' && !user && (
         <div className="empty">
@@ -77,7 +80,7 @@ export function Library({ account, theme, onOpen, onClose, say }: Props) {
       {tab === 'runs' && runs.length > 0 && (
         <>
           <p className="quiet shelf-note">
-            {user ? 'Your last 50 runs.' : 'Your last 50 runs, kept only in this browser. They move into your account if you sign in.'}
+            {user ? 'Your last 50 runs.' : `Your last 50 runs, kept only in this browser.${HAS_SERVER ? ' They move into your account if you sign in.' : ''}`}
           </p>
           <ul className="shelf">
             {runs.map((r) => (

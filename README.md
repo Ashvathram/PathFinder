@@ -2,6 +2,10 @@
 
 Draw a map, watch pathfinding algorithms explore it, and race two of them side by side.
 
+**[Try it live](https://ashvathram.github.io/PathFinder/)**
+
+The live version runs entirely in your browser. Sign-in, saved maps and the daily map need the [API](https://github.com/Ashvathram/pathfinder-api), so they appear when you run both yourself.
+
 ## What it does
 
 - **11 algorithms:** A*, Dijkstra, breadth-first, greedy, depth-first, Weighted A*, Bidirectional A*, IDA*, Beam search, Jump Point Search and Theta*.
@@ -56,4 +60,6 @@ Search times are the median of several runs without recording or drawing. Algori
 
 ## Put it online
 
-`render.yaml` sets this up as a free static site on Render and passes `/api` on to the [API](https://github.com/Ashvathram/pathfinder-api). Deploy the API first; its readme has the steps.
+Every push to `main` is tested and published to GitHub Pages by `.github/workflows/pages.yml`. That build sets `VITE_SERVER=off`, which hides everything that needs the API.
+
+To host the full version instead, `render.yaml` sets the web app up as a free static site on Render and passes `/api` on to the API. Deploy the API first; its readme has the steps.

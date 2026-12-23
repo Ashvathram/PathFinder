@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, type LoggedRun, type Me, type NamedMap } from './api'
+import { HAS_SERVER } from './enabled'
 import { loadRuns, storeRuns, withRun } from './localRuns'
 
 const PENDING = 'pathfinder.pending-save'
@@ -13,7 +14,7 @@ const SIGN_IN_NOTES: Record<string, string> = {
 
 /** Who is signed in, and what they keep. Signed-out history stays in this browser. */
 export function useAccount(say: (note: string) => void) {
-  const [me, setMe] = useState<Me | 'loading' | 'offline'>('loading')
+  const [me, setMe] = useState<Me | 'loading' | 'offline'>(HAS_SERVER ? 'loading' : 'offline')
   const [runs, setRuns] = useState<LoggedRun[]>(loadRuns)
   const [maps, setMaps] = useState<NamedMap[]>([])
   const user = typeof me === 'object' ? me.user : null
@@ -76,7 +77,7 @@ export function useAccount(say: (note: string) => void) {
       // Shown after this first render, since it belongs to the page and not to an event.
       if (note) setTimeout(() => say(note))
     }
-    void refresh()
+    if (HAS_SERVER) void refresh()
   }, [refresh, say])
 
   const guard = async (work: () => Promise<void>) => {
