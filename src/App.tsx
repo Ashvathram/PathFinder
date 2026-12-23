@@ -1,3 +1,5 @@
+import type { LoggedRun } from './account/api'
+import { useAccount } from './account/useAccount'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { generate, type GeneratorId } from './core/generate'
 import { History } from './core/history'
@@ -11,8 +13,10 @@ import {
   saveSession,
   saveTheme,
   tutorialSeen,
+  type Session,
 } from './core/storage'
 import { Solver } from './engine/client'
+import { playSeconds, revealAt, totalSteps } from './engine/playback'
 import { getAlgorithm, type AlgorithmId } from './engine/registry'
 import type { Options, RunResult } from './engine/run'
 import { getLab } from './labs/catalogue'
@@ -20,16 +24,22 @@ import { afterDrawnChange, describe, momentOf, restingPoint } from './labs/descr
 import { dstarAt, mapAfter } from './labs/dstar'
 import { DEFAULT_LAB_OPTIONS, type Change, type LabId, type LabOptions, type LabResult } from './labs/types'
 import { Playhead } from './engine/trace'
+import { codeInHash, decodeSession, encodeSession } from './share/code'
 import { AlgorithmPicker } from './ui/AlgorithmPicker'
 import { ColourKey } from './ui/ColourKey'
+import { DailyMap } from './ui/DailyMap'
+import { formatCost } from './ui/format'
 import { Guide } from './ui/Guide'
 import { Icon } from './ui/icons'
 import type { LabScene } from './ui/LabFacts'
 import { LabPanel } from './ui/LabPanel'
+import { Library } from './ui/Library'
+import { MainMenu } from './ui/MainMenu'
 import { MapMenu, type MapSize } from './ui/MapMenu'
 import { MapView, type Lane } from './ui/MapView'
 import { Panel } from './ui/Panel'
 import { Playback } from './ui/Playback'
+import { ShareMenu } from './ui/ShareMenu'
 import { Shortcuts } from './ui/Shortcuts'
 import { ToolRail } from './ui/ToolRail'
 import { TOOLS, type ToolId } from './ui/tools'
@@ -82,8 +92,13 @@ function stageSize(stage: HTMLElement) {
   return { width, height: height + (document.querySelector<HTMLElement>('.guide')?.offsetHeight ?? 0) }
 }
 
-const routeSteps = (result: RunResult) =>
-  result.path.length ? Math.max(24, Math.round(result.trace.length * 0.12)) : 0
+/** One line about how a run went, for the history list. */
+function summarise(map: MapData, results: RunResult[], lab: { id: LabId; result: LabResult } | null): Pick<LoggedRun, 'title' | 'detail'> {
+  if (lab) return { title: getLab(lab.id).name, detail: describe(lab.id, lab.result, map, lab.result.length).say.slice(0, 120) }
+  const each = results.map((r) => (r.outcome === 'found' ? `cost ${formatCost(r.cost)}, ${r.expanded.toLocaleString('en')} explored` : 'no route'))
+  const detail = each.join(' vs ')
+  return { title: results.map((r) => getAlgorithm(r.algorithm).name).join(' vs '), detail: detail.charAt(0).toUpperCase() + detail.slice(1) }
+}
 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -106,6 +121,9 @@ export function App() {
   const [playing, setPlaying] = useState(false)
   const [panel, setPanel] = useState(() => matchMedia('(min-width: 1000px)').matches)
   const [help, setHelp] = useState(false)
+  const [dialog, setDialog] = useState<'library' | 'daily' | null>(null)
+  const [note, setNote] = useState('')
+  const account = useAccount(setNote)
   const [inspect, setInspect] = useState<{ lane: number; cell: number } | null>(null)
   const [viewReset, setViewReset] = useState(0)
   const [runs, setRuns] = useState(0)
@@ -127,7 +145,7 @@ export function App() {
   // One playhead per result; they are moved to the current position while rendering below.
   const playheads = useMemo(() => results.map((r) => new Playhead(r.trace, r.trace.length ? cells : 0)), [results, cells])
   const special = lab && labResult?.id === lab ? labResult.result : null
-  const total = lab ? (special?.length ?? 0) : Math.max(0, ...results.map((r) => r.trace.length + routeSteps(r)))
+  const total = lab ? (special?.length ?? 0) : totalSteps(results, null)
   const finished = total > 0 && position >= total
 
   // On a D* Lite journey the map being looked at includes whatever has changed so far.
@@ -142,13 +160,14 @@ export function App() {
   )
 
   /** Solve in the background, then play from the start or jump straight to the outcome. */
-  const run = useCallback((how: 'play' | 'show', next: Setup) => {
+  const run = useCallback((how: 'play' | 'show', next: Setup, log?: (results: RunResult[], lab: { id: LabId; result: LabResult } | null) => void) => {
     setDrawn([])
     interruption.current = null
     const { lab } = next
     if (lab) {
       solver.current?.solveLab(next.map, lab, { ...next.labOptions, diagonal: next.options.diagonal }, [], (result) => {
         const animate = how === 'play' && !reducedMotion()
+        log?.([], { id: lab, result })
         setLabResult({ id: lab, result })
         setPosition(animate ? 0 : restingPoint(result))
         setPlaying(animate)
@@ -156,7 +175,8 @@ export function App() {
       return
     }
     solver.current?.solve(next.map, next.active, next.options, (found) => {
-      const end = Math.max(0, ...found.map((r) => r.trace.length + routeSteps(r)))
+      log?.(found, null)
+      const end = totalSteps(found, null)
       const animate = how === 'play' && !reducedMotion()
       setResults(found)
       setPosition(animate ? 0 : end)
@@ -214,8 +234,7 @@ export function App() {
 
   useEffect(() => {
     if (!playing) return
-    // Longer searches play faster, so every run lasts a few seconds at normal speed.
-    const seconds = special?.seconds ?? Math.min(9, 2.5 + total / 900)
+    const seconds = playSeconds(total, special)
     let frame = 0
     let last = performance.now()
     const tick = (now: number) => {
@@ -239,8 +258,17 @@ export function App() {
   const start = () => {
     if (!map) return
     setRuns((n) => n + 1)
-    run('play', { map, active, options, lab, labOptions })
+    run('play', { map, active, options, lab, labOptions }, (found, special) => {
+      if (tour || found.some((r) => r.outcome === 'unsupported')) return
+      const about = summarise(map, found, special)
+      void encodeSession(session!).then((code) => account.addRun({ id: crypto.randomUUID(), code, at: new Date().toISOString(), ...about }))
+    })
   }
+
+  const session = useMemo(
+    (): Session | null => map && { map, algorithms, race, options, speed, lab, labOptions },
+    [map, algorithms, race, options, speed, lab, labOptions],
+  )
 
   const togglePlay = () => {
     if (!total || finished) start()
@@ -338,13 +366,14 @@ export function App() {
 
   const goTo = (step: number) => tour && now && setTour({ ...tour, step, done: false, before: now })
 
-  const load = (next: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options; lab: LabId | null }) => {
+  const load = (next: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options; lab: LabId | null; labOptions?: LabOptions }) => {
     solver.current?.cancel()
     commitMap(next.map)
     setAlgorithms(next.algorithms)
     setRace(next.race)
     setOptions(next.options)
     setLab(next.lab)
+    if (next.labOptions) setLabOptions(next.labOptions)
     setLabResult(null)
     setDrawn([])
     setResults([])
@@ -352,6 +381,46 @@ export function App() {
     setPlaying(false)
     setInspect(null)
   }
+
+  /** Switch to a setup from a link, a saved map or the history. Undo brings back the map it replaced. */
+  const open = async (code: string, message: string) => {
+    const next = await decodeSession(code)
+    if (!next) return setNote('That map can’t be read. The link may be incomplete.')
+    if (tour) closeGuide()
+    if (mapRef.current) history.current.push(mapRef.current)
+    setHistoryTick((t) => t + 1)
+    load(next)
+    run('play', { ...next, active: next.race ? next.algorithms : [next.algorithms[0]] })
+    setNote(message)
+  }
+
+  const openLink = useRef<() => void>(() => {})
+  useEffect(() => {
+    openLink.current = () => {
+      const code = codeInHash(location.hash)
+      if (!code) return
+      window.history.replaceState(null, '', location.pathname + location.search)
+      // Undo is forgotten when the tab closes, so the replaced map goes in the history too.
+      if (session && (saved || history.current.canUndo)) {
+        void encodeSession(session).then((mine) =>
+          account.addRun({ id: crypto.randomUUID(), code: mine, at: new Date().toISOString(), title: 'Your earlier map', detail: 'Kept when you opened a shared one.' }),
+        )
+      }
+      void open(code, 'Opened a shared map. Undo brings your own map back.')
+    }
+  })
+  useEffect(() => {
+    const follow = () => openLink.current()
+    follow()
+    addEventListener('hashchange', follow)
+    return () => removeEventListener('hashchange', follow)
+  }, [])
+
+  useEffect(() => {
+    if (!note) return
+    const timer = setTimeout(() => setNote(''), 6000)
+    return () => clearTimeout(timer)
+  }, [note])
 
   const startTour = () => {
     if (!map) return
@@ -406,7 +475,7 @@ export function App() {
   useEffect(() => {
     keyHandler.current = (event) => {
       const target = event.target as HTMLElement
-      if (help || target.closest('.popover-body')) return
+      if (document.querySelector('dialog[open]') || target.closest('.popover-body')) return
       const key = event.key.toLowerCase()
       if (event.ctrlKey || event.metaKey) {
         if (key === 'z') travel(event.shiftKey ? 'redo' : 'undo')
@@ -501,15 +570,26 @@ export function App() {
           <button type="button" className="icon-btn" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!history.current.canRedo} onClick={() => travel('redo')}>
             <Icon name="redo" />
           </button>
-          <button type="button" className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} title="Light or dark (T)" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-          </button>
+          <ShareMenu
+            account={account}
+            getCode={() => encodeSession(session!)}
+            picture={map && (special || (results.length > 0 && !lab)) ? { map, theme, results, lab: lab && special ? { id: lab, result: special } : null } : null}
+            position={position}
+            say={setNote}
+          />
           <button type="button" className="icon-btn" aria-label="Help and tutorial" title="Help and tutorial (?)" onClick={() => setHelp(true)}>
             <Icon name="help" />
           </button>
           <button type="button" className="icon-btn" aria-label="Details" title="Details" aria-pressed={panel} onClick={() => setPanel(!panel)}>
             <Icon name="panel" />
           </button>
+          <MainMenu
+            account={account}
+            theme={theme}
+            onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            onDaily={() => setDialog('daily')}
+            onLibrary={() => setDialog('library')}
+          />
         </div>
       </header>
 
@@ -539,7 +619,6 @@ export function App() {
         {map && !lab &&
           active.map((id, i) => {
             const lane = lanes[i]
-            const steps = lane ? routeSteps(lane.result) : 0
             return (
               <div className="lane" key={i}>
                 {race && <p className="lane-name">{getAlgorithm(id).name}</p>}
@@ -548,7 +627,7 @@ export function App() {
                   map={map}
                   lane={lane}
                   position={position}
-                  reveal={lane && steps ? Math.max(0, Math.min(1, (position - lane.result.trace.length) / steps)) : 0}
+                  reveal={lane ? revealAt(lane.result, position) : 0}
                   theme={theme}
                   tool={tool}
                   canInspect={!playing && !!lane}
@@ -633,6 +712,20 @@ export function App() {
         onStep={(by) => seek(Math.floor(position) + by)}
         onSpeed={setSpeed}
       />
+      {dialog === 'library' && (
+        <Library
+          account={account}
+          theme={theme}
+          say={setNote}
+          onClose={() => setDialog(null)}
+          onOpen={(code) => {
+            setDialog(null)
+            void open(code, 'Opened. Undo brings back the map you had.')
+          }}
+        />
+      )}
+      {dialog === 'daily' && <DailyMap account={account} theme={theme} onClose={() => setDialog(null)} />}
+      {note && <p className="toast" role="status" popover="manual" ref={(el) => el?.showPopover()}>{note}</p>}
       {help && <Shortcuts onClose={() => setHelp(false)} onTutorial={startTour} />}
     </div>
   )

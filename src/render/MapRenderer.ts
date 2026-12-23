@@ -12,6 +12,8 @@ export interface Scene {
   result: RunResult | null
   /** A specialist mode, drawn in place of a search. */
   lab: { result: LabResult; position: number } | null
+  /** Hand-drawn routes, in place of a search. */
+  drawn?: { mine: number[]; best?: number[] }
   /** How much of the route is drawn, from 0 to 1. */
   reveal: number
   hover: number
@@ -123,6 +125,10 @@ export class MapRenderer {
     if (scene.playhead) this.drawSearch(map, palette, theme, scene.playhead, view.cell)
     if (scene.result && scene.reveal > 0) this.drawRoute(map, palette, scene.result.path, scene.reveal, view.cell)
     if (scene.inspect >= 0 && scene.playhead) this.drawTrail(map, palette, scene.playhead, scene.inspect, view.cell)
+    if (scene.drawn) {
+      this.drawRoute(map, palette, scene.drawn.mine, 1, view.cell)
+      if (scene.drawn.best) this.drawDashes(map, palette, scene.drawn.best, view.cell)
+    }
     const team = scene.lab?.result.kind === 'cbs' && scene.lab.result.rounds.length > 0
     // A team brings its own numbered pins, drawn on top of everything else.
     if (scene.lab && !team) {
@@ -401,11 +407,15 @@ export class MapRenderer {
   /** The way the search reached the inspected cell. */
   private drawTrail(map: MapData, palette: Palette, head: Playhead, cell: number, s: number) {
     if (!head.status[cell] || head.status[cell] === SCANNED) return
-    const { ctx } = this
     const trail = [cell]
     while (head.parent[trail[trail.length - 1]] >= 0 && trail.length < head.parent.length) {
       trail.push(head.parent[trail[trail.length - 1]])
     }
+    this.drawDashes(map, palette, trail, s)
+  }
+
+  private drawDashes(map: MapData, palette: Palette, trail: number[], s: number) {
+    const { ctx } = this
     ctx.save()
     ctx.lineJoin = 'round'
     this.line(map, trail, s)

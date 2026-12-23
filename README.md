@@ -13,6 +13,9 @@ Draw a map, watch pathfinding algorithms explore it, and race two of them side b
 - **Playback:** play, pause, scrub or step through a search with its pseudocode highlighted, and inspect what it knew about any cell.
 - **Hands-on tutorial:** eight short steps on a practice map, offered on the first visit and always available under Help.
 - **Live re-routing:** after a run, draw or drag a pin and the route updates at once.
+- **Sharing:** a link holds the whole map and its settings, and any run can be saved as an image or a video.
+- **Daily map:** draw your own route on the day's map, see how close it comes to the best one, and join the leaderboard.
+- **History and saved maps:** the last 50 runs stay in the browser. Signing in with GitHub is optional, and keeps them and your named maps on every device.
 - **Five map generators,** undo and redo, light and dark themes, touch support and autosave.
 
 ## Run it
@@ -21,6 +24,8 @@ Draw a map, watch pathfinding algorithms explore it, and race two of them side b
 npm install
 npm run dev
 ```
+
+Accounts and the daily map need the [API](../pathfinder-backend) running as well. Everything else works without it.
 
 `npm test` runs the test suite, `npm run lint` the linter, and `npm run build` makes a production build in `dist`.
 
@@ -32,6 +37,9 @@ npm run dev
 | `src/engine` | Algorithms, step recording, waypoint ordering, the background worker |
 | `src/labs` | The specialist modes: their algorithms, settings and narration |
 | `src/render` | Canvas drawing and colour palettes |
+| `src/share` | Share links, image and video export |
+| `src/account` | Talking to the API, sign-in, history and saved maps |
+| `src/daily` | Drawing a route by hand |
 | `src/ui` | React components |
 | `legacy` | The original Pygame version, for reference |
 

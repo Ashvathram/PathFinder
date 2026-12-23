@@ -222,6 +222,222 @@
     width: 290px;
   }
 
+  .menu .popover-body {
+    left: auto;
+    right: 0;
+    width: 310px;
+  }
+
+  .menu > .btn {
+    width: 40px;
+    padding: 0;
+    border-color: transparent;
+  }
+
+  .menu-body {
+    display: grid;
+    gap: 8px;
+    padding: 6px;
+  }
+
+  .menu-body h3 {
+    margin-top: 6px;
+  }
+
+  .menu-body .pair {
+    margin-top: 0;
+  }
+
+  .menu-body label {
+    font-weight: 600;
+  }
+
+  .stack {
+    display: grid;
+    gap: 8px;
+  }
+
+  .field {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--soft);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+
+  .field-row {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .btn.danger {
+    background: var(--warn);
+    border-color: var(--warn);
+    color: var(--surface);
+  }
+
+  .toast {
+    position: fixed;
+    inset: auto auto 90px 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 12px 18px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--surface);
+    font-weight: 600;
+    box-shadow: 0 8px 26px rgb(8 26 24 / 0.35);
+  }
+
+  dialog.wide {
+    width: min(940px, calc(100vw - 24px));
+  }
+
+  .empty {
+    display: grid;
+    gap: 14px;
+    max-width: 380px;
+    margin: 0 auto;
+    padding: 40px 0;
+    text-align: center;
+  }
+
+  .shelf-note {
+    margin-top: 12px;
+  }
+
+  .shelf li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .shelf + .btn {
+    margin-top: 14px;
+  }
+
+  .thumb {
+    width: 112px;
+    height: 76px;
+    border-radius: 8px;
+    background: var(--stage);
+  }
+
+  .shelf-text {
+    display: grid;
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  header:has(.menu .popover-body, .map-menu .popover-body) {
+    z-index: 6;
+  }
+
+  .shelf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .daily {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 12px 28px;
+  }
+
+  .daily-board {
+    margin: 12px 0 8px;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .daily-board canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  .daily-board canvas:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .daily-costs,
+  .daily-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    font-size: 14px;
+  }
+
+  .daily-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .key-dash {
+    width: 24px;
+    border-top: 3px dashed var(--ink);
+  }
+
+  .daily-side {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+  }
+
+  .daily-cost {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .daily-cost strong {
+    font-size: 32px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .board {
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .board th,
+  .board td {
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .board th {
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .board :is(th, td):last-child {
+    text-align: right;
+  }
+
+  .board [aria-current] {
+    background: var(--raised);
+    font-weight: 700;
+  }
+
   .algo-list h3 {
     padding: 14px 10px 6px;
   }
@@ -883,7 +1099,7 @@
 
     h1 {
       margin-right: 0;
-      font-size: 20px;
+      font-size: 18px;
     }
 
     .actions {
@@ -918,7 +1134,7 @@
 
     .actions .icon-btn,
     .actions .popover > .btn {
-      width: 38px;
+      width: 36px;
     }
 
     .actions .popover > .btn {
@@ -940,12 +1156,16 @@
       flex: 0 1 auto;
     }
 
-    .btn.primary {
+    header > .btn.primary {
       order: 4;
     }
 
-    .notice .btn.primary {
-      order: 0;
+    .daily {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dialog-body {
+      padding: 14px 14px 18px;
     }
 
     .popover {
@@ -953,7 +1173,8 @@
     }
 
     .popover-body,
-    .map-menu .popover-body {
+    .map-menu .popover-body,
+    .menu .popover-body {
       left: 12px;
       right: 12px;
       top: calc(100% + 6px);

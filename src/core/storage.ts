@@ -21,9 +21,11 @@ export interface Session {
 export const DEFAULT_OPTIONS: Options = { diagonal: false, weight: 2, beam: 6, bestOrder: false }
 export const SPEEDS = [0.25, 0.5, 1, 2, 4]
 
+export const packSession = (session: Session) => ({ ...session, map: serializeMap(session.map) })
+
 export function saveSession(session: Session) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...session, map: serializeMap(session.map) }))
+    localStorage.setItem(KEY, JSON.stringify(packSession(session)))
   } catch {
     // Storage can be full or blocked; the app works without it.
   }
@@ -31,7 +33,16 @@ export function saveSession(session: Session) {
 
 export function loadSession(): Session | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    return parseSession(localStorage.getItem(KEY) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+/** Reads a packed session, replacing any setting that makes no sense. Null if the map itself is unusable. */
+export function parseSession(json: string): Session | null {
+  try {
+    const raw = JSON.parse(json)
     const map = deserializeMap(raw?.map)
     if (!map) return null
     const known = (id: unknown, fallback: AlgorithmId) => ALGORITHMS.find((a) => a.id === id)?.id ?? fallback
