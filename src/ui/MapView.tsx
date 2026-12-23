@@ -5,6 +5,7 @@ import type { Playhead } from '../engine/trace'
 import { MapRenderer } from '../render/MapRenderer'
 import type { Theme } from '../render/palette'
 import { CellFacts } from './CellFacts'
+import { LabFacts, type LabScene } from './LabFacts'
 import { TOOLS, type ToolId } from './tools'
 
 export interface Lane {
@@ -16,6 +17,7 @@ interface Props {
   label: string
   map: MapData
   lane: Lane | null
+  lab?: LabScene | null
   position: number
   reveal: number
   theme: Theme
@@ -51,7 +53,7 @@ function cellsBetween(map: MapData, a: number, b: number): number[] {
 }
 
 export function MapView(props: Props) {
-  const { label, map, lane, position, reveal, theme, tool, canInspect, viewReset } = props
+  const { label, map, lane, lab = null, position, reveal, theme, tool, canInspect, viewReset } = props
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const renderer = useRef<MapRenderer | null>(null)
@@ -85,11 +87,12 @@ export function MapView(props: Props) {
       theme,
       playhead: lane?.playhead ?? null,
       result: lane?.result ?? null,
+      lab,
       reveal,
       hover,
       inspect: canInspect ? hover : -1,
     })
-  }, [map, theme, lane, position, reveal, hover, canInspect, size, view])
+  }, [map, theme, lane, lab, position, reveal, hover, canInspect, size, view])
 
   const latest = useRef(props)
   useEffect(() => {
@@ -238,7 +241,7 @@ export function MapView(props: Props) {
     if (event.pointerType === 'touch' && tool !== 'inspect') pointHover(-1)
   }
 
-  const showCard = canInspect && tool === 'inspect' && hover >= 0 && hover < map.terrain.length && lane
+  const showCard = canInspect && tool === 'inspect' && hover >= 0 && hover < map.terrain.length && (lane || lab)
   // The card opens towards the middle of the map, so it always stays on screen.
   const at = showCard ? renderer.current!.centreOf(map, hover) : null
 
@@ -256,7 +259,7 @@ export function MapView(props: Props) {
         onPointerLeave={(event) => event.pointerType !== 'touch' && !gesture.current && pointHover(-1)}
         onContextMenu={(event) => event.preventDefault()}
       />
-      {at && lane && (
+      {at && (
         <div
           className="cell-card"
           style={{
@@ -266,7 +269,7 @@ export function MapView(props: Props) {
             bottom: at.y > size.height / 2 ? size.height - at.y : undefined,
           }}
         >
-          <CellFacts map={map} cell={hover} playhead={lane.playhead} />
+          {lab ? <LabFacts map={map} cell={hover} scene={lab} /> : lane && <CellFacts map={map} cell={hover} playhead={lane.playhead} />}
         </div>
       )}
     </div>

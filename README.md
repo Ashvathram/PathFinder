@@ -5,6 +5,10 @@ Draw a map, watch pathfinding algorithms explore it, and race two of them side b
 ## What it does
 
 - **11 algorithms:** A*, Dijkstra, breadth-first, greedy, depth-first, Weighted A*, Bidirectional A*, IDA*, Beam search, Jump Point Search and Theta*.
+- **7 specialist modes:**
+  - *Changing maps and crowds:* D* Lite repairs its route when you draw in its way, a flow field guides a whole crowd, and Conflict-Based Search keeps a team from colliding.
+  - *Robotics:* RRT and RRT* grow random trees through open space.
+  - *Learning:* Q-learning and an ant colony improve with practice, with heatmaps and a progress chart.
 - **Terrain with costs:** grass, sand, swamp, water and impassable ridges, plus up to 14 waypoints visited in your order or the best one.
 - **Playback:** play, pause, scrub or step through a search with its pseudocode highlighted, and inspect what it knew about any cell.
 - **Hands-on tutorial:** eight short steps on a practice map, offered on the first visit and always available under Help.
@@ -26,10 +30,13 @@ npm run dev
 |---|---|
 | `src/core` | Map model, generators, undo history, autosave |
 | `src/engine` | Algorithms, step recording, waypoint ordering, the background worker |
+| `src/labs` | The specialist modes: their algorithms, settings and narration |
 | `src/render` | Canvas drawing and colour palettes |
 | `src/ui` | React components |
 | `legacy` | The original Pygame version, for reference |
 
 Every algorithm reports its steps through one `Recorder` interface. To add one, write a `SearchFn` in `src/engine/algorithms` and list it in `src/engine/registry.ts`; playback, stats, racing and the tests pick it up from there.
+
+Specialist modes each return their own kind of recording. They are listed in `src/labs/catalogue.ts`, described in `describe.ts` and drawn by `src/render/drawLab.ts`. The same seed always gives the same run.
 
 Search times are the median of several runs without recording or drawing. Algorithms that promise the cheapest route are tested against Dijkstra on random maps.

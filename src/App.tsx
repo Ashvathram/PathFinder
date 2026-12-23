@@ -15,11 +15,17 @@ import {
 import { Solver } from './engine/client'
 import { getAlgorithm, type AlgorithmId } from './engine/registry'
 import type { Options, RunResult } from './engine/run'
+import { getLab } from './labs/catalogue'
+import { afterDrawnChange, describe, momentOf, restingPoint } from './labs/describe'
+import { dstarAt, mapAfter } from './labs/dstar'
+import { DEFAULT_LAB_OPTIONS, type Change, type LabId, type LabOptions, type LabResult } from './labs/types'
 import { Playhead } from './engine/trace'
 import { AlgorithmPicker } from './ui/AlgorithmPicker'
 import { ColourKey } from './ui/ColourKey'
 import { Guide } from './ui/Guide'
 import { Icon } from './ui/icons'
+import type { LabScene } from './ui/LabFacts'
+import { LabPanel } from './ui/LabPanel'
 import { MapMenu, type MapSize } from './ui/MapMenu'
 import { MapView, type Lane } from './ui/MapView'
 import { Panel } from './ui/Panel'
@@ -41,13 +47,33 @@ function mapFor(width: number, height: number, size: MapSize): MapData {
   return createMap(odd(width / cell, 121), odd(height / cell, 81))
 }
 
+/** Everything a run depends on. */
+interface Setup {
+  map: MapData
+  active: AlgorithmId[]
+  options: Options
+  lab: LabId | null
+  labOptions: LabOptions
+}
+
+/** Drawing in the way of a D* Lite journey, which becomes part of the journey and not of the map. */
+interface Interruption {
+  at: number
+  walker: number
+  /** Earlier changes that still stand. */
+  keep: Change[]
+  drawn: Map<number, number>
+  map: MapData
+  resume: boolean
+}
+
 interface Tour {
   step: number
   done: boolean
   /** How things stood when the step began, to notice what has changed. */
   before: TourState
   /** What to put back at the end. */
-  restore: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options; history: History<MapData> }
+  restore: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options; lab: LabId | null; history: History<MapData> }
 }
 
 /** Space for the map, including the part the tutorial card borrows while it is open. */
@@ -67,6 +93,10 @@ export function App() {
   const [algorithms, setAlgorithms] = useState<[AlgorithmId, AlgorithmId]>(saved?.algorithms ?? ['astar', 'dijkstra'])
   const [race, setRace] = useState(saved?.race ?? false)
   const [options, setOptions] = useState<Options>(saved?.options ?? DEFAULT_OPTIONS)
+  const [lab, setLab] = useState<LabId | null>(saved?.lab ?? null)
+  const [labOptions, setLabOptions] = useState<LabOptions>(saved?.labOptions ?? DEFAULT_LAB_OPTIONS)
+  const [labResult, setLabResult] = useState<{ id: LabId; result: LabResult } | null>(null)
+  const [drawn, setDrawn] = useState<Change[]>([])
   const [speed, setSpeed] = useState(saved?.speed ?? 1)
   const [theme, setTheme] = useState(loadTheme)
   const [tool, setTool] = useState<ToolId>('ridge')
@@ -89,16 +119,42 @@ export function App() {
   const beforeStroke = useRef<MapData | null>(null)
   const mapRef = useRef(map)
 
+  const interruption = useRef<Interruption | null>(null)
+  const racing = race && !lab
   const active = useMemo(() => (race ? algorithms : algorithms.slice(0, 1)), [race, algorithms])
   const cells = map ? map.terrain.length : 0
 
   // One playhead per result; they are moved to the current position while rendering below.
   const playheads = useMemo(() => results.map((r) => new Playhead(r.trace, r.trace.length ? cells : 0)), [results, cells])
-  const total = Math.max(0, ...results.map((r) => r.trace.length + routeSteps(r)))
+  const special = lab && labResult?.id === lab ? labResult.result : null
+  const total = lab ? (special?.length ?? 0) : Math.max(0, ...results.map((r) => r.trace.length + routeSteps(r)))
   const finished = total > 0 && position >= total
 
+  // On a D* Lite journey the map being looked at includes whatever has changed so far.
+  const journey = useMemo(
+    () => (special?.kind === 'dstar' && map ? dstarAt(special, map.start, position) : null),
+    [special, map, position],
+  )
+  const changed = journey?.changes ?? 0
+  const shownMap = useMemo(
+    () => (map && special?.kind === 'dstar' ? mapAfter(map, special.changes.slice(0, changed)) : map),
+    [map, special, changed],
+  )
+
   /** Solve in the background, then play from the start or jump straight to the outcome. */
-  const run = useCallback((how: 'play' | 'show', next: { map: MapData; active: AlgorithmId[]; options: Options }) => {
+  const run = useCallback((how: 'play' | 'show', next: Setup) => {
+    setDrawn([])
+    interruption.current = null
+    const { lab } = next
+    if (lab) {
+      solver.current?.solveLab(next.map, lab, { ...next.labOptions, diagonal: next.options.diagonal }, [], (result) => {
+        const animate = how === 'play' && !reducedMotion()
+        setLabResult({ id: lab, result })
+        setPosition(animate ? 0 : restingPoint(result))
+        setPlaying(animate)
+      })
+      return
+    }
     solver.current?.solve(next.map, next.active, next.options, (found) => {
       const end = Math.max(0, ...found.map((r) => r.trace.length + routeSteps(r)))
       const animate = how === 'play' && !reducedMotion()
@@ -118,11 +174,12 @@ export function App() {
       if (mapRef.current) history.current.push(mapRef.current)
       setHistoryTick((t) => t + 1)
       setResults([])
+      setLabResult(null)
       setPlaying(false)
       commitMap(next)
-      run(how, { map: next, active, options })
+      run(how, { map: next, active, options, lab, labOptions })
     },
-    [active, options, run, commitMap],
+    [active, options, lab, labOptions, run, commitMap],
   )
 
   useEffect(() => {
@@ -133,12 +190,12 @@ export function App() {
   // The first visit opens on generated terrain with a search already under way.
   const opened = useRef(false)
   useEffect(() => {
-    if (opened.current && results.length) return
+    if (opened.current && (results.length || labResult)) return
     opened.current = true
     const { width, height } = stageSize(stage.current!)
     const first = mapRef.current ?? generate(mapFor(width, height, 'medium'), 'terrain', randomSeed())
     commitMap(first)
-    run('play', { map: first, active, options })
+    run('play', { map: first, active, options, lab, labOptions })
     // Runs once on load; later changes go through the handlers below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -151,25 +208,26 @@ export function App() {
   useEffect(() => {
     // The tutorial's map is only borrowed; keep the person's own one saved.
     if (!map || tour) return
-    const timer = setTimeout(() => saveSession({ map, algorithms, race, options, speed }), 300)
+    const timer = setTimeout(() => saveSession({ map, algorithms, race, options, speed, lab, labOptions }), 300)
     return () => clearTimeout(timer)
-  }, [map, algorithms, race, options, speed, tour])
+  }, [map, algorithms, race, options, speed, lab, labOptions, tour])
 
   useEffect(() => {
     if (!playing) return
     // Longer searches play faster, so every run lasts a few seconds at normal speed.
-    const seconds = Math.min(9, 2.5 + total / 900)
+    const seconds = special?.seconds ?? Math.min(9, 2.5 + total / 900)
     let frame = 0
     let last = performance.now()
     const tick = (now: number) => {
-      const elapsed = Math.min(0.1, (now - last) / 1000)
+      // A frame's timestamp can fall just before the moment playback was started.
+      const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000))
       last = now
       setPosition((p) => Math.min(total, p + (total / seconds) * speed * elapsed))
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [playing, total, speed])
+  }, [playing, total, speed, special])
 
   if (playing && finished) setPlaying(false)
 
@@ -181,7 +239,7 @@ export function App() {
   const start = () => {
     if (!map) return
     setRuns((n) => n + 1)
-    run('play', { map, active, options })
+    run('play', { map, active, options, lab, labOptions })
   }
 
   const togglePlay = () => {
@@ -189,49 +247,90 @@ export function App() {
     else setPlaying(!playing)
   }
 
-  const change = (next: { algorithms?: [AlgorithmId, AlgorithmId]; race?: boolean; options?: Options }) => {
+  const change = (next: { algorithms?: [AlgorithmId, AlgorithmId]; race?: boolean; options?: Options; lab?: LabId | null; labOptions?: LabOptions }) => {
     const pair = next.algorithms ?? algorithms
     const both = next.race ?? race
     const rules = next.options ?? options
+    // Choosing an ordinary algorithm leaves the specialist mode.
+    const mode = next.lab !== undefined ? next.lab : next.algorithms || next.race !== undefined ? null : lab
+    const labRules = next.labOptions ?? labOptions
+    setLab(mode)
+    if (next.labOptions) setLabOptions(labRules)
+    if (mode !== lab) setLabResult(null)
     if (next.algorithms) setAlgorithms(pair)
     if (next.race !== undefined) setRace(both)
     if (next.options) setOptions(rules)
     setResults([])
     setPlaying(false)
     // Sliders and switches show their effect at once; a new line-up is worth watching.
-    if (map) run(next.options ? 'show' : 'play', { map, active: both ? pair : [pair[0]], options: rules })
+    if (map) run(next.options || next.labOptions ? 'show' : 'play', { map, active: both ? pair : [pair[0]], options: rules, lab: mode, labOptions: labRules })
   }
 
-  const strokeStart = useCallback(() => {
+  const strokeStart = () => {
     beforeStroke.current = mapRef.current
+    interruption.current = null
+    // A traveller that is under way, or stuck, deals with changes from where it stands.
+    if (map && journey && shownMap && position > 0 && journey.walker !== map.goal) {
+      const { moves: at, walker } = journey
+      interruption.current = { at, walker, keep: drawn.filter((c) => c.at <= at), drawn: new Map(), map: shownMap, resume: playing }
+    }
     setPlaying(false)
-  }, [])
+  }
 
-  const edit = useCallback(
-    (apply: (draft: MapData) => boolean) => {
-      const draft = cloneMap(mapRef.current!)
-      if (!apply(draft)) return
-      commitMap(draft)
-      run('show', { map: draft, active, options })
-    },
-    [active, options, run, commitMap],
-  )
+  /** Returns false when the edit is not something a journey can absorb, such as moving a pin. */
+  const interrupt = (now: Interruption, apply: (draft: MapData) => boolean): boolean => {
+    const draft = cloneMap(now.map)
+    if (!apply(draft)) return true
+    if (draft.start !== now.map.start || draft.goal !== now.map.goal || draft.waypoints.join() !== now.map.waypoints.join()) return false
+    draft.terrain[now.walker] = now.map.terrain[now.walker]
+    draft.terrain.forEach((terrain, cell) => terrain !== now.map.terrain[cell] && now.drawn.set(cell, terrain))
+    now.map = draft
+    if (!now.drawn.size) return true
+    const changes = [...now.keep, { at: now.at, cells: [...now.drawn.keys()], terrain: [...now.drawn.values()] }]
+    setDrawn(changes)
+    solver.current?.solveLab(mapRef.current!, 'dstar', { ...labOptions, diagonal: options.diagonal }, changes, (result) => {
+      setLabResult({ id: 'dstar', result })
+      if (result.kind === 'dstar') setPosition(afterDrawnChange(result))
+    })
+    return true
+  }
 
-  const strokeEnd = useCallback(() => {
+  const edit = (apply: (draft: MapData) => boolean) => {
+    if (interruption.current && interrupt(interruption.current, apply)) return
+    const draft = cloneMap(mapRef.current!)
+    if (!apply(draft)) return
+    commitMap(draft)
+    run('show', { map: draft, active, options, lab, labOptions })
+  }
+
+  const strokeEnd = () => {
+    if (interruption.current?.resume) setPlaying(true)
+    interruption.current = null
     if (beforeStroke.current && beforeStroke.current !== mapRef.current) {
       history.current.push(beforeStroke.current)
       setHistoryTick((t) => t + 1)
     }
     beforeStroke.current = null
-  }, [])
+  }
 
   const travel = (direction: 'undo' | 'redo') => {
+    if (direction === 'undo' && lab === 'dstar' && drawn.length && map) {
+      // Take back the last thing drawn in the traveller's way, and return to that moment.
+      const fewer = drawn.slice(0, -1)
+      setDrawn(fewer)
+      setPlaying(false)
+      solver.current?.solveLab(map, 'dstar', { ...labOptions, diagonal: options.diagonal }, fewer, (result) => {
+        setLabResult({ id: 'dstar', result })
+        if (result.kind === 'dstar') setPosition(momentOf(result, drawn[drawn.length - 1].at))
+      })
+      return
+    }
     const next = map && history.current[direction](map)
     if (!next) return
     setHistoryTick((t) => t + 1)
     setPlaying(false)
     commitMap(next)
-    run('show', { map: next, active, options })
+    run('show', { map: next, active, options, lab, labOptions })
   }
 
   const now: TourState | null = map && { map, race, finished, runs }
@@ -239,12 +338,15 @@ export function App() {
 
   const goTo = (step: number) => tour && now && setTour({ ...tour, step, done: false, before: now })
 
-  const load = (next: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options }) => {
+  const load = (next: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options; lab: LabId | null }) => {
     solver.current?.cancel()
     commitMap(next.map)
     setAlgorithms(next.algorithms)
     setRace(next.race)
     setOptions(next.options)
+    setLab(next.lab)
+    setLabResult(null)
+    setDrawn([])
     setResults([])
     setPosition(0)
     setPlaying(false)
@@ -253,10 +355,10 @@ export function App() {
 
   const startTour = () => {
     if (!map) return
-    const restore = tour?.restore ?? { map, algorithms, race, options, history: history.current }
+    const restore = tour?.restore ?? { map, algorithms, race, options, lab, history: history.current }
     const lesson = tourMap(map)
     history.current = new History()
-    load({ map: lesson, algorithms: ['astar', 'dijkstra'], race: false, options: DEFAULT_OPTIONS })
+    load({ map: lesson, algorithms: ['astar', 'dijkstra'], race: false, options: DEFAULT_OPTIONS, lab: null })
     setTool('ridge')
     setHelp(false)
     setOffer(false)
@@ -271,7 +373,7 @@ export function App() {
     const { restore } = tour
     history.current = restore.history
     load(restore)
-    run('show', { map: restore.map, active: restore.race ? restore.algorithms : [restore.algorithms[0]], options: restore.options })
+    run('show', { map: restore.map, active: restore.race ? restore.algorithms : [restore.algorithms[0]], options: restore.options, lab: restore.lab, labOptions })
     setTour(null)
   }
 
@@ -321,7 +423,7 @@ export function App() {
       else if (key === 'arrowleft' && target.tagName !== 'INPUT') seek(Math.floor(position) - step)
       else if (key === 'arrowright' && target.tagName !== 'INPUT') seek(Math.floor(position) + step)
       else if (key === 'g') newMap('terrain')
-      else if (key === 'v') change({ race: !race })
+      else if (key === 'v' && !lab) change({ race: !race })
       else if (key === 't') setTheme(theme === 'dark' ? 'light' : 'dark')
       else if (key === '0') setViewReset((n) => n + 1)
       else if (key === '?') setHelp(true)
@@ -356,23 +458,27 @@ export function App() {
     results[i]?.algorithm === id ? { result: results[i], playhead: playheads[i] } : null,
   )
 
-  const unsupported = active.filter((id) => getAlgorithm(id).needsUniform && !conditions.uniform)
+  const scene = useMemo((): LabScene | null => (lab && special ? { id: lab, result: special, position } : null), [lab, special, position])
+
+  const unsupported = (lab ? [] : active).filter((id) => getAlgorithm(id).needsUniform && !conditions.uniform)
 
   return (
     <div className={`app ${panel ? 'with-panel' : ''}`}>
       <header>
         <h1>PathFinder</h1>
         <div className="lineup">
-          <AlgorithmPicker label="Algorithm" value={algorithms[0]} conditions={conditions} onChange={(id) => change({ algorithms: [id, algorithms[1]] })} />
-          {race && (
+          <AlgorithmPicker label="Algorithm" value={algorithms[0]} lab={lab} onLab={(id) => change({ lab: id })} conditions={conditions} onChange={(id) => change({ algorithms: [id, algorithms[1]] })} />
+          {racing && (
             <>
               <span className="versus">vs</span>
               <AlgorithmPicker label="Second algorithm" value={algorithms[1]} conditions={conditions} onChange={(id) => change({ algorithms: [algorithms[0], id] })} />
             </>
           )}
-          <button type="button" className="btn" data-tour="race" aria-pressed={race} title="Race two algorithms (V)" onClick={() => change({ race: !race })}>
-            Race
-          </button>
+          {!lab && (
+            <button type="button" className="btn" data-tour="race" aria-pressed={race} title="Race two algorithms (V)" onClick={() => change({ race: !race })}>
+              Race
+            </button>
+          )}
         </div>
         <button type="button" className="btn primary" data-tour="run" onClick={start}>
           <Icon name="play" size={18} />
@@ -389,7 +495,7 @@ export function App() {
             onClear={() => replaceMap(blank(size))}
             onFlatten={flatten}
           />
-          <button type="button" className="icon-btn" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!history.current.canUndo} onClick={() => travel('undo')}>
+          <button type="button" className="icon-btn" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!history.current.canUndo && !drawn.length} onClick={() => travel('undo')}>
             <Icon name="undo" />
           </button>
           <button type="button" className="icon-btn" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!history.current.canRedo} onClick={() => travel('redo')}>
@@ -409,8 +515,28 @@ export function App() {
 
       <ToolRail tool={tool} onTool={setTool} />
 
-      <main ref={stage} className={race ? `race ${map && map.w > map.h ? 'wide' : ''}` : ''}>
-        {map &&
+      <main ref={stage} className={racing ? `race ${map && map.w > map.h ? 'wide' : ''}` : ''}>
+        {shownMap && lab && (
+          <div className="lane">
+            <MapView
+              label={getLab(lab).name}
+              map={shownMap}
+              lane={null}
+              lab={scene}
+              position={position}
+              reveal={0}
+              theme={theme}
+              tool={tool}
+              canInspect={!playing && !!scene}
+              viewReset={viewReset}
+              onStrokeStart={strokeStart}
+              onEdit={edit}
+              onStrokeEnd={strokeEnd}
+              onHover={(cell) => setInspect(cell < 0 ? null : { lane: 0, cell })}
+            />
+          </div>
+        )}
+        {map && !lab &&
           active.map((id, i) => {
             const lane = lanes[i]
             const steps = lane ? routeSteps(lane.result) : 0
@@ -456,7 +582,8 @@ export function App() {
             onClose={closeGuide}
           />
         )}
-        <ColourKey theme={theme} algorithms={active} tool={tool} />
+        {lab && map && <p className="say">{scene ? describe(lab, scene.result, map, position).say : 'Working it out…'}</p>}
+        <ColourKey theme={theme} algorithms={active} lab={lab} tool={tool} />
       </div>
 
       {panel && (
@@ -464,7 +591,24 @@ export function App() {
           <button type="button" className="icon-btn sheet-close" aria-label="Close details" onClick={() => setPanel(false)}>
             <Icon name="close" />
           </button>
-          {map && (
+          {shownMap && lab && (
+            <LabPanel
+              id={lab}
+              scene={scene}
+              map={shownMap}
+              options={options}
+              labOptions={labOptions}
+              onOptions={(next) => change({ options: { ...options, ...next } })}
+              onLabOptions={(next) => change({ labOptions: { ...labOptions, ...next } })}
+              onShuffle={() => {
+                const next = { ...labOptions, seed: randomSeed() }
+                setLabOptions(next)
+                run('play', { map: map!, active, options, lab, labOptions: next })
+              }}
+              inspect={playing ? -1 : (inspect?.cell ?? -1)}
+            />
+          )}
+          {map && !lab && (
             <Panel
               algorithms={active}
               lanes={lanes}

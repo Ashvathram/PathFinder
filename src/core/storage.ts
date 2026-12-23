@@ -1,5 +1,7 @@
 import { ALGORITHMS, type AlgorithmId } from '../engine/registry'
 import type { Options } from '../engine/run'
+import { LABS } from '../labs/catalogue'
+import { DEFAULT_LAB_OPTIONS, type LabId, type LabOptions } from '../labs/types'
 import type { Theme } from '../render/palette'
 import { deserializeMap, serializeMap, type MapData } from './map'
 
@@ -11,6 +13,9 @@ export interface Session {
   race: boolean
   options: Options
   speed: number
+  /** The specialist mode in use, if any. */
+  lab: LabId | null
+  labOptions: LabOptions
 }
 
 export const DEFAULT_OPTIONS: Options = { diagonal: false, weight: 2, beam: 6, bestOrder: false }
@@ -32,6 +37,12 @@ export function loadSession(): Session | null {
     const known = (id: unknown, fallback: AlgorithmId) => ALGORITHMS.find((a) => a.id === id)?.id ?? fallback
     const between = (value: unknown, lo: number, hi: number, fallback: number) =>
       typeof value === 'number' && value >= lo && value <= hi ? value : fallback
+    const labOptions = { ...DEFAULT_LAB_OPTIONS }
+    for (const { sliders } of LABS) {
+      for (const { key, min, max } of sliders) labOptions[key] = between(raw.labOptions?.[key], min, max, labOptions[key])
+    }
+    if (raw.labOptions?.surprises === false) labOptions.surprises = false
+    labOptions.seed = between(raw.labOptions?.seed, 0, 2 ** 32, labOptions.seed)
     return {
       map,
       algorithms: [known(raw.algorithms?.[0], 'astar'), known(raw.algorithms?.[1], 'dijkstra')],
@@ -43,6 +54,8 @@ export function loadSession(): Session | null {
         bestOrder: raw.options?.bestOrder === true,
       },
       speed: SPEEDS.includes(raw.speed) ? raw.speed : 1,
+      lab: LABS.find((l) => l.id === raw.lab)?.id ?? null,
+      labOptions,
     }
   } catch {
     return null

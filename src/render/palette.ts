@@ -25,6 +25,9 @@ export interface Palette {
   goalText: string
   waypoint: string
   waypointText: string
+  /** Travellers in a team, in fixed order; always shown with their numbers. */
+  team: string[]
+  teamText: string
 }
 
 export type Rgb = [number, number, number]
@@ -56,6 +59,8 @@ export const PALETTES: Record<Theme, Palette> = {
     goalText: '#ffffff',
     waypoint: '#ffffff',
     waypointText: '#16302b',
+    team: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'],
+    teamText: '#0b181b',
   },
   dark: {
     sheet: '#13262a',
@@ -83,6 +88,8 @@ export const PALETTES: Record<Theme, Palette> = {
     goalText: '#13262a',
     waypoint: '#13262a',
     waypointText: '#f2f7f4',
+    team: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'],
+    teamText: '#0b181b',
   },
 }
 

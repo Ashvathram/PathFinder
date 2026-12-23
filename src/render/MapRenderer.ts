@@ -1,6 +1,8 @@
 import { GRASS, OPEN, SAND, SWAMP, WALL, WATER, type MapData } from '../core/map'
 import type { RunResult } from '../engine/run'
+import type { LabResult } from '../labs/types'
 import { EXPLORED, FRONTIER, SCANNED, type Playhead } from '../engine/trace'
+import { drawLab } from './drawLab'
 import { PALETTES, ramp, type Palette, type Theme } from './palette'
 
 export interface Scene {
@@ -8,6 +10,8 @@ export interface Scene {
   theme: Theme
   playhead: Playhead | null
   result: RunResult | null
+  /** A specialist mode, drawn in place of a search. */
+  lab: { result: LabResult; position: number } | null
   /** How much of the route is drawn, from 0 to 1. */
   reveal: number
   hover: number
@@ -119,7 +123,15 @@ export class MapRenderer {
     if (scene.playhead) this.drawSearch(map, palette, theme, scene.playhead, view.cell)
     if (scene.result && scene.reveal > 0) this.drawRoute(map, palette, scene.result.path, scene.reveal, view.cell)
     if (scene.inspect >= 0 && scene.playhead) this.drawTrail(map, palette, scene.playhead, scene.inspect, view.cell)
-    this.drawPins(map, palette, scene.result?.order ?? map.waypoints, view.cell)
+    const team = scene.lab?.result.kind === 'cbs' && scene.lab.result.rounds.length > 0
+    // A team brings its own numbered pins, drawn on top of everything else.
+    if (scene.lab && !team) {
+      const pen = { ctx, map, palette, s: view.cell }
+      const walker = drawLab(pen, scene.lab.result, scene.lab.position)
+      this.drawPins(map, palette, map.waypoints, view.cell)
+      if (walker >= 0) this.drawWalker(map, palette, walker, view.cell)
+    } else if (scene.lab) drawLab({ ctx, map, palette, s: view.cell }, scene.lab.result, scene.lab.position)
+    else this.drawPins(map, palette, scene.result?.order ?? map.waypoints, view.cell)
     if (scene.hover >= 0) this.drawHover(map, palette, scene.hover, view.cell)
   }
 
@@ -451,6 +463,17 @@ export class MapRenderer {
       ctx.arc(x, y, r * 0.14, 0, Math.PI * 2)
       ctx.fill()
     }
+  }
+
+  private drawWalker(map: MapData, palette: Palette, cell: number, s: number) {
+    const { ctx } = this
+    ctx.beginPath()
+    ctx.arc(((cell % map.w) + 0.5) * s, (Math.floor(cell / map.w) + 0.5) * s, Math.max(6, s * 0.36), 0, Math.PI * 2)
+    ctx.fillStyle = palette.pin
+    ctx.fill()
+    ctx.strokeStyle = palette.route
+    ctx.lineWidth = Math.max(2.5, s * 0.14)
+    ctx.stroke()
   }
 
   private drawHover(map: MapData, palette: Palette, cell: number, s: number) {

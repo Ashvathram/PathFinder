@@ -12,6 +12,10 @@ export class Heap {
     return this.keys.length ? this.keys[0] : Infinity
   }
 
+  peekTie(): number {
+    return this.ties.length ? this.ties[0] : Infinity
+  }
+
   peek(): number {
     return this.items[0]
   }
