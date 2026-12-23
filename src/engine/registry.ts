@@ -43,11 +43,11 @@ const NEVER: Guarantee = { best: false, text: 'May miss the cheapest route' }
 const ranked = (pick: string, compare = 'if the new cost is lower:') => [
   'frontier ← { start }',
   'while the frontier has cells:',
-  `  cell ← frontier cell with lowest ${pick}`,
+  `  cell ← lowest ${pick}`,
   '  if cell is the goal: done',
   '  for each neighbour of cell:',
   `    ${compare}`,
-  '      record cost, add to frontier',
+  '      record it, add to frontier',
 ]
 
 export const ALGORITHMS: readonly Algorithm[] = [
@@ -118,7 +118,7 @@ export const ALGORITHMS: readonly Algorithm[] = [
     name: 'Weighted A*',
     family: 'A* variants',
     blurb: 'Trusts the estimate more, trading route quality for speed.',
-    pseudocode: ranked('cost + weight × estimate'),
+    pseudocode: ranked('cost + w × estimate'),
     run: weightedAstar,
     guarantee: (c) =>
       c.weight <= 1 ? ALWAYS : { best: false, text: `At most ${c.weight}× the cheapest route` },
@@ -131,11 +131,11 @@ export const ALGORITHMS: readonly Algorithm[] = [
     blurb: 'Searches from both ends and stops once no better meeting exists.',
     pseudocode: [
       'start one search at each end',
-      'while a better meeting is possible:',
-      '  cell ← best cell of the smaller side',
+      'while a better meeting may exist:',
+      '  cell ← best of the smaller side',
       '  for each neighbour of cell:',
       '    if cheaper: add to that side',
-      '    if the sides met: keep best route',
+      '    if the sides met: keep best',
     ],
     run: bidirectional,
     guarantee: () => ALWAYS,
@@ -151,7 +151,7 @@ export const ALGORITHMS: readonly Algorithm[] = [
       '  cell ← next cell, depth first',
       '  if cell is the goal: done',
       '  for each neighbour of cell:',
-      '    if cost + estimate ≤ limit: go in',
+      '    if within the limit: go in',
     ],
     run: idastar,
     guarantee: () => ({ best: true, text: 'Cheapest route, if it finishes within the step limit' }),
@@ -203,7 +203,7 @@ export const ALGORITHMS: readonly Algorithm[] = [
       '  cell ← lowest cost + estimate',
       '  if cell is the goal: done',
       '  for each neighbour of cell:',
-      '    if parent can see it: skip cell',
+      '    if parent sees it: skip cell',
       '    else: go through cell',
       '      add neighbour to frontier',
     ],

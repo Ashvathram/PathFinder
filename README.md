@@ -1,12 +1,34 @@
-# React + Vite
+# PathFinder
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Draw a map, watch pathfinding algorithms explore it, and race two of them side by side.
 
-Currently, two official plugins are available:
+## What it does
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **11 algorithms:** A*, Dijkstra, breadth-first, greedy, depth-first, Weighted A*, Bidirectional A*, IDA*, Beam search, Jump Point Search and Theta*.
+- **Terrain with costs:** grass, sand, swamp, water and impassable ridges, plus up to 14 waypoints visited in your order or the best one.
+- **Playback:** play, pause, scrub or step through a search with its pseudocode highlighted, and inspect what it knew about any cell.
+- **Live re-routing:** after a run, draw or drag a pin and the route updates at once.
+- **Five map generators,** undo and redo, light and dark themes, touch support and autosave.
 
-## Expanding the ESLint configuration
+## Run it
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```
+npm install
+npm run dev
+```
+
+`npm test` runs the test suite, `npm run lint` the linter, and `npm run build` makes a production build in `dist`.
+
+## How it is organised
+
+| Folder | Contents |
+|---|---|
+| `src/core` | Map model, generators, undo history, autosave |
+| `src/engine` | Algorithms, step recording, waypoint ordering, the background worker |
+| `src/render` | Canvas drawing and colour palettes |
+| `src/ui` | React components |
+| `legacy` | The original Pygame version, for reference |
+
+Every algorithm reports its steps through one `Recorder` interface. To add one, write a `SearchFn` in `src/engine/algorithms` and list it in `src/engine/registry.ts`; playback, stats, racing and the tests pick it up from there.
+
+Search times are the median of several runs without recording or drawing. Algorithms that promise the cheapest route are tested against Dijkstra on random maps.
