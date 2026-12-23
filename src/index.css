@@ -1248,6 +1248,21 @@
     clip-path: inset(50%);
   }
 
+  .rescue {
+    display: grid;
+    justify-items: start;
+    gap: 14px;
+    max-width: 520px;
+    padding: 12vh 24px;
+    font-size: 17px;
+  }
+
+  .rescue h1 {
+    font-size: 32px;
+    font-weight: 850;
+    line-height: 1.1;
+  }
+
   .loading {
     padding: 40px;
   }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { hasSession } from './core/storage'
 import { Home } from './pages/Home'
+import { Rescue } from './ui/Rescue'
 import { routeFor, type Route } from './route'
 
 // Each page arrives only when it is opened, so the first one loads quickly.
@@ -19,11 +20,11 @@ export function Root() {
     return () => removeEventListener('hashchange', follow)
   }, [])
   return (
-    <Suspense fallback={<p className="loading" role="status">Loading…</p>}>
+    <Rescue><Suspense fallback={<p className="loading" role="status">Loading…</p>}>
       {route.page === 'home' && <Home />}
       {route.page === 'app' && <App />}
       {route.page === 'lessons' && <Lessons id={route.lesson} />}
       {route.page === 'benchmark' && <Benchmark />}
-    </Suspense>
+    </Suspense></Rescue>
   )
 }
