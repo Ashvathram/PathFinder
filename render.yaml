@@ -1,7 +1,7 @@
 # The web app on Render's free static hosting. Change both names if yours differ.
 services:
   - type: web
-    name: pathfinder-web
+    name: pathfinder-ashvathram
     runtime: static
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
