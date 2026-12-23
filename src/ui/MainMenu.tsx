@@ -31,10 +31,18 @@ export function MainMenu({ account, theme, onTheme, onDaily, onLibrary }: Props)
               <strong>My maps and history</strong>
               <span>Open anything you saved or ran</span>
             </button>
+            <a className="algo" href="#/lessons">
+              <strong>Lessons</strong>
+              <span>Five short, hands-on explanations</span>
+            </a>
+            <a className="algo" href="#/benchmark">
+              <strong>Benchmark</strong>
+              <span>Compare the algorithms on 100 maps</span>
+            </a>
             <button type="button" className="algo" onClick={onTheme}>
               <strong>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</strong>
             </button>
-            <h3>Account</h3>
+            <h2>Account</h2>
             {account.user ? (
               <>
                 <p>Signed in as <strong>{account.user.name}</strong></p>

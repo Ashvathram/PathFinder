@@ -23,6 +23,8 @@ interface Props {
   theme: Theme
   tool: ToolId
   canInspect: boolean
+  /** Off where the page itself needs to scroll. */
+  canZoom?: boolean
   /** Changing this puts the map back to its full view. */
   viewReset: number
   onStrokeStart(): void
@@ -52,8 +54,10 @@ function cellsBetween(map: MapData, a: number, b: number): number[] {
   })
 }
 
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+
 export function MapView(props: Props) {
-  const { label, map, lane, lab = null, position, reveal, theme, tool, canInspect, viewReset } = props
+  const { label, map, lane, lab = null, position, reveal, theme, tool, canInspect, canZoom = true, viewReset } = props
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const renderer = useRef<MapRenderer | null>(null)
@@ -63,6 +67,8 @@ export function MapView(props: Props) {
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hover, setHover] = useState(-1)
   const [view, setView] = useState(0)
+  const [spoken, setSpoken] = useState('')
+  const carried = useRef<PinRef | null>(null)
 
   useLayoutEffect(() => {
     renderer.current = new MapRenderer(canvas.current!)
@@ -116,7 +122,7 @@ export function MapView(props: Props) {
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Shift') shiftHeld.current = event.type === 'keydown'
     }
-    element.addEventListener('wheel', wheel, { passive: false })
+    if (canZoom) element.addEventListener('wheel', wheel, { passive: false })
     addEventListener('keydown', key)
     addEventListener('keyup', key)
     return () => {
@@ -124,7 +130,7 @@ export function MapView(props: Props) {
       removeEventListener('keydown', key)
       removeEventListener('keyup', key)
     }
-  }, [])
+  }, [canZoom])
 
   const point = (event: React.PointerEvent) => {
     const bounds = canvas.current!.getBoundingClientRect()
@@ -241,6 +247,66 @@ export function MapView(props: Props) {
     if (event.pointerType === 'touch' && tool !== 'inspect') pointHover(-1)
   }
 
+  const say = (cell: number, extra = '') => {
+    const pin = pinAt(map, cell)
+    const what = pin ? (pin.kind === 'waypoint' ? `waypoint ${pin.index + 1}` : pin.kind) : TERRAIN[map.terrain[cell]].name
+    setSpoken(`${extra}Column ${(cell % map.w) + 1}, row ${Math.floor(cell / map.w) + 1}, ${what}`)
+  }
+
+  const drop = () => {
+    if (!carried.current) return
+    carried.current = null
+    props.onStrokeEnd()
+  }
+
+  /** Everything the mouse can do to a cell, from the keyboard. */
+  const keyDown = (event: React.KeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    const cursor = hover >= 0 && hover < map.terrain.length ? hover : map.start
+    const move = ARROWS[event.key]
+    const terrain = tool === 'erase' ? 0 : TOOLS.find((t) => t.id === tool)?.terrain
+    if (move) {
+      const x = Math.max(0, Math.min(map.w - 1, (cursor % map.w) + move[0]))
+      const y = Math.max(0, Math.min(map.h - 1, Math.floor(cursor / map.w) + move[1]))
+      const cell = hover < 0 ? cursor : y * map.w + x
+      const pin = carried.current
+      if (pin) props.onEdit((draft) => movePin(draft, pin, cell))
+      else if (event.shiftKey && terrain !== undefined) {
+        props.onStrokeStart()
+        props.onEdit((draft) => paint(draft, cell, terrain))
+        props.onStrokeEnd()
+      }
+      pointHover(cell)
+      say(cell)
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      const pin = pinAt(map, cursor)
+      pointHover(cursor)
+      if (carried.current) {
+        drop()
+        say(cursor, 'Dropped. ')
+      } else if (tool === 'waypoint' ? !pin || pin.kind === 'waypoint' : tool === 'erase' && pin?.kind === 'waypoint') {
+        props.onStrokeStart()
+        props.onEdit((draft) => toggleWaypoint(draft, cursor))
+        props.onStrokeEnd()
+        setSpoken(pin ? 'Waypoint removed' : 'Waypoint added')
+      } else if (pin && tool !== 'inspect') {
+        props.onStrokeStart()
+        carried.current = pin
+        setSpoken(`Picked up the ${pin.kind}. Move it with the arrow keys and press Space to drop it.`)
+      } else if (terrain !== undefined) {
+        props.onStrokeStart()
+        props.onEdit((draft) => paint(draft, cursor, terrain))
+        props.onStrokeEnd()
+        setSpoken(`${TERRAIN[terrain].name} placed`)
+      }
+    } else if (event.key === 'Escape') {
+      drop()
+      canvas.current!.blur()
+    } else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
   const showCard = canInspect && tool === 'inspect' && hover >= 0 && hover < map.terrain.length && (lane || lab)
   // The card opens towards the middle of the map, so it always stays on screen.
   const at = showCard ? renderer.current!.centreOf(map, hover) : null
@@ -249,8 +315,13 @@ export function MapView(props: Props) {
     <div className="map-view" ref={box}>
       <canvas
         ref={canvas}
-        role="img"
-        aria-label={`${label} map, ${map.w} by ${map.h} cells, ${map.waypoints.length} waypoints. Ground under the cursor: ${hover >= 0 && hover < map.terrain.length ? TERRAIN[map.terrain[hover]].name : 'none'}`}
+        role="application"
+        tabIndex={0}
+        aria-label={`${label} map, ${map.w} by ${map.h} cells, ${map.waypoints.length} waypoints. Arrow keys move, Space uses the ${tool} tool.`}
+        onKeyDown={keyDown}
+        onBlur={drop}
+        // A click should leave Space and the arrows controlling playback.
+        onMouseDown={(event) => event.preventDefault()}
         style={{ cursor: tool === 'inspect' ? 'help' : 'crosshair' }}
         onPointerDown={down}
         onPointerMove={move}
@@ -259,6 +330,7 @@ export function MapView(props: Props) {
         onPointerLeave={(event) => event.pointerType !== 'touch' && !gesture.current && pointHover(-1)}
         onContextMenu={(event) => event.preventDefault()}
       />
+      <p className="unseen" aria-live="polite">{spoken}</p>
       {at && (
         <div
           className="cell-card"

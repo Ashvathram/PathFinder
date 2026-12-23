@@ -70,7 +70,7 @@ export function ShareMenu({ account, getCode, picture, position, say }: Props) {
               <SignInToSave account={account} name={name} getCode={getCode} />
             </>
           )}
-          <h3>Download</h3>
+          <h2>Download</h2>
           <div className="pair">
             <button type="button" className="btn" disabled={!picture} onClick={() => picture && saveImage(picture, position).catch(() => say('The image could not be made.'))}>
               Image

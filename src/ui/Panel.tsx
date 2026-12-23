@@ -47,19 +47,19 @@ function Report({ id, lane, conditions }: { id: AlgorithmId; lane: Lane | null; 
             <dt>Route cost</dt>
             <dd>{found ? formatCost(result.cost) : '–'}</dd>
             {found && (
-              <small>
+              <dd className="note">
                 {over > 0.0005
                   ? `${Math.max(1, Math.round(over * 100)).toLocaleString()}% over the best`
                   : over < -0.0005
                     ? 'Beats any grid route'
                     : 'Best possible'}
-              </small>
+              </dd>
             )}
           </div>
           <div>
             <dt>Cells explored</dt>
             <dd>{lane ? lane.playhead.expanded.toLocaleString() : '–'}</dd>
-            {lane && lane.playhead.passes > 1 && <small>Pass {lane.playhead.passes.toLocaleString()}</small>}
+            {lane && lane.playhead.passes > 1 && <dd className="note">Pass {lane.playhead.passes.toLocaleString()}</dd>}
           </div>
           <div>
             <dt>Route length</dt>

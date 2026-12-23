@@ -11,12 +11,14 @@ Draw a map, watch pathfinding algorithms explore it, and race two of them side b
   - *Learning:* Q-learning and an ant colony improve with practice, with heatmaps and a progress chart.
 - **Terrain with costs:** grass, sand, swamp, water and impassable ridges, plus up to 14 waypoints visited in your order or the best one.
 - **Playback:** play, pause, scrub or step through a search with its pseudocode highlighted, and inspect what it knew about any cell.
+- **Five lessons:** watch a search, guess what happens next, then try it on the map.
+- **Benchmark:** compare the algorithms on 100 random maps, in your own browser.
 - **Hands-on tutorial:** eight short steps on a practice map, offered on the first visit and always available under Help.
 - **Live re-routing:** after a run, draw or drag a pin and the route updates at once.
 - **Sharing:** a link holds the whole map and its settings, and any run can be saved as an image or a video.
 - **Daily map:** draw your own route on the day's map, see how close it comes to the best one, and join the leaderboard.
 - **History and saved maps:** the last 50 runs stay in the browser. Signing in with GitHub is optional, and keeps them and your named maps on every device.
-- **Five map generators,** undo and redo, light and dark themes, touch support and autosave.
+- **Five map generators,** undo and redo, light and dark themes, touch support, full keyboard control and autosave.
 
 ## Run it
 
@@ -40,6 +42,9 @@ Accounts and the daily map need the [API](../pathfinder-backend) running as well
 | `src/share` | Share links, image and video export |
 | `src/account` | Talking to the API, sign-in, history and saved maps |
 | `src/daily` | Drawing a route by hand |
+| `src/pages` | Landing page, lessons and benchmark; `App.tsx` is the map page |
+| `src/lessons` | What each lesson says. Its tests check that every claim is true |
+| `src/bench` | Scoring for the benchmark |
 | `src/ui` | React components |
 | `legacy` | The original Pygame version, for reference |
 
@@ -48,3 +53,7 @@ Every algorithm reports its steps through one `Recorder` interface. To add one, 
 Specialist modes each return their own kind of recording. They are listed in `src/labs/catalogue.ts`, described in `describe.ts` and drawn by `src/render/drawLab.ts`. The same seed always gives the same run.
 
 Search times are the median of several runs without recording or drawing. Algorithms that promise the cheapest route are tested against Dijkstra on random maps.
+
+## Put it online
+
+`render.yaml` sets this up as a free static site on Render and passes `/api` on to the [API](../pathfinder-backend). Deploy the API first; its readme has the steps.

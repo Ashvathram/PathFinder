@@ -31,6 +31,14 @@ export function saveSession(session: Session) {
   }
 }
 
+export function hasSession(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 export function loadSession(): Session | null {
   try {
     return parseSession(localStorage.getItem(KEY) ?? 'null')

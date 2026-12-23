@@ -1,6 +1,6 @@
 import type { LoggedRun } from './account/api'
 import { useAccount } from './account/useAccount'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { generate, type GeneratorId } from './core/generate'
 import { History } from './core/history'
 import { cloneMap, createMap, isUniform, OPEN, WALL, type MapData } from './core/map'
@@ -8,10 +8,8 @@ import { randomSeed } from './core/rng'
 import {
   DEFAULT_OPTIONS,
   loadSession,
-  loadTheme,
   markTutorialSeen,
   saveSession,
-  saveTheme,
   tutorialSeen,
   type Session,
 } from './core/storage'
@@ -44,6 +42,8 @@ import { Shortcuts } from './ui/Shortcuts'
 import { ToolRail } from './ui/ToolRail'
 import { TOOLS, type ToolId } from './ui/tools'
 import { TOUR, tourMap, type TourState } from './ui/tour'
+import { reducedMotion } from './ui/useSearch'
+import { useTheme } from './ui/useTheme'
 
 const CELL_SIZE: Record<MapSize, number> = { small: 40, medium: 27, large: 17 }
 
@@ -100,8 +100,6 @@ function summarise(map: MapData, results: RunResult[], lab: { id: LabId; result:
   return { title: results.map((r) => getAlgorithm(r.algorithm).name).join(' vs '), detail: detail.charAt(0).toUpperCase() + detail.slice(1) }
 }
 
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-
 export function App() {
   const [saved] = useState(loadSession)
   const [map, setMap] = useState<MapData | null>(saved?.map ?? null)
@@ -113,7 +111,7 @@ export function App() {
   const [labResult, setLabResult] = useState<{ id: LabId; result: LabResult } | null>(null)
   const [drawn, setDrawn] = useState<Change[]>([])
   const [speed, setSpeed] = useState(saved?.speed ?? 1)
-  const [theme, setTheme] = useState(loadTheme)
+  const [theme, setTheme] = useTheme()
   const [tool, setTool] = useState<ToolId>('ridge')
   const [size, setSize] = useState<MapSize>('medium')
   const [results, setResults] = useState<RunResult[]>([])
@@ -207,6 +205,10 @@ export function App() {
     return () => solver.current?.dispose()
   }, [])
 
+  useEffect(() => {
+    document.title = 'PathFinder'
+  }, [])
+
   // The first visit opens on generated terrain with a search already under way.
   const opened = useRef(false)
   useEffect(() => {
@@ -219,11 +221,6 @@ export function App() {
     // Runs once on load; later changes go through the handlers below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme
-    saveTheme(theme)
-  }, [theme])
 
   useEffect(() => {
     // The tutorial's map is only borrowed; keep the person's own one saved.
@@ -534,7 +531,7 @@ export function App() {
   return (
     <div className={`app ${panel ? 'with-panel' : ''}`}>
       <header>
-        <h1>PathFinder</h1>
+        <h1><a href="#/home" title="About PathFinder">PathFinder</a></h1>
         <div className="lineup">
           <AlgorithmPicker label="Algorithm" value={algorithms[0]} lab={lab} onLab={(id) => change({ lab: id })} conditions={conditions} onChange={(id) => change({ algorithms: [id, algorithms[1]] })} />
           {racing && (
@@ -593,7 +590,9 @@ export function App() {
         </div>
       </header>
 
-      <ToolRail tool={tool} onTool={setTool} />
+      <section className="contents" aria-label="Drawing">
+        <ToolRail tool={tool} onTool={setTool} />
+      </section>
 
       <main ref={stage} className={racing ? `race ${map && map.w > map.h ? 'wide' : ''}` : ''}>
         {shownMap && lab && (
@@ -650,7 +649,7 @@ export function App() {
         )}
       </main>
 
-      <div className="below">
+      <section className="below" aria-label="Map key">
         {(tour || offer) && (
           <Guide
             step={tour?.step ?? null}
@@ -663,7 +662,7 @@ export function App() {
         )}
         {lab && map && <p className="say">{scene ? describe(lab, scene.result, map, position).say : 'Working it out…'}</p>}
         <ColourKey theme={theme} algorithms={active} lab={lab} tool={tool} />
-      </div>
+      </section>
 
       {panel && (
         <aside aria-label="Details">
@@ -702,6 +701,7 @@ export function App() {
         </aside>
       )}
 
+      <section className="contents" aria-label="Playback">
       <Playback
         position={position}
         total={total}
@@ -712,6 +712,7 @@ export function App() {
         onStep={(by) => seek(Math.floor(position) + by)}
         onSpeed={setSpeed}
       />
+      </section>
       {dialog === 'library' && (
         <Library
           account={account}

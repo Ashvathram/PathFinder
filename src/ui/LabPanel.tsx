@@ -37,7 +37,7 @@ export function LabPanel({ id, scene, map, options, labOptions, onOptions, onLab
             <div key={name}>
               <dt>{name}</dt>
               <dd>{value}</dd>
-              {note && <small>{note}</small>}
+              {note && <dd className="note">{note}</dd>}
             </div>
           ))}
         </dl>

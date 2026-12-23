@@ -14,6 +14,14 @@ const KEYS: [string, string][] = [
   ['0', 'Reset zoom'],
 ]
 
+const BOARD: [string, string][] = [
+  ['Tab', 'Move to the map'],
+  ['Arrow keys', 'Move the cursor'],
+  ['Space', 'Use the tool, or pick up and drop a pin'],
+  ['Shift + arrows', 'Draw while moving'],
+  ['Escape', 'Leave the map'],
+]
+
 const MOUSE: [string, string][] = [
   ['Drag', 'Draw with the current tool'],
   ['Drag a pin', 'Move the start, goal or a waypoint'],
@@ -51,6 +59,8 @@ export function Shortcuts({ onClose, onTutorial }: { onClose(): void; onTutorial
         {table(MOUSE)}
         <h3>Keyboard</h3>
         {table([...KEYS, [`1 – ${TOOLS.length}`, `Pick a tool, from ${TOOLS[0].name} to ${TOOLS[TOOLS.length - 1].name}`]])}
+        <h3>Drawing without a mouse</h3>
+        {table(BOARD)}
       </div>
     </dialog>
   )
