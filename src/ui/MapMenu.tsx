@@ -17,6 +17,7 @@ export function MapMenu({ size, onSize, onGenerate, onClear, onFlatten }: Props)
     <Popover
       className="map-menu"
       label="Map"
+      tour="map"
       trigger={
         <>
           <Icon name="map" />

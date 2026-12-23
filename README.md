@@ -7,6 +7,7 @@ Draw a map, watch pathfinding algorithms explore it, and race two of them side b
 - **11 algorithms:** A*, Dijkstra, breadth-first, greedy, depth-first, Weighted A*, Bidirectional A*, IDA*, Beam search, Jump Point Search and Theta*.
 - **Terrain with costs:** grass, sand, swamp, water and impassable ridges, plus up to 14 waypoints visited in your order or the best one.
 - **Playback:** play, pause, scrub or step through a search with its pseudocode highlighted, and inspect what it knew about any cell.
+- **Hands-on tutorial:** eight short steps on a practice map, offered on the first visit and always available under Help.
 - **Live re-routing:** after a run, draw or drag a pin and the route updates at once.
 - **Five map generators,** undo and redo, light and dark themes, touch support and autosave.
 

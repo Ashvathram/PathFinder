@@ -314,20 +314,22 @@ export class MapRenderer {
       if (!status && !ghost) continue
       const x = (i % map.w) * s
       const y = Math.floor(i / map.w) * s
-      if (ghost && status !== EXPLORED) {
+      if (ghost && status !== EXPLORED && map.terrain[i] === OPEN) {
         ctx.fillStyle = palette.ghost
         ctx.fillRect(x, y, s + 0.3, s + 0.3)
       }
       if (status === EXPLORED) {
         const age = total - head.order[i]
-        const grow = settled ? 1 : Math.min(1, 0.45 + (age / bloom) * 0.55)
+        // On terrain the ink shrinks to a square, so the ground and its cost stay visible around it.
+        const full = map.terrain[i] === OPEN ? 1 : 0.6
+        const grow = full * (settled ? 1 : Math.min(1, 0.45 + (age / bloom) * 0.55))
         const size = s * grow
         const inset = (s - size) / 2
         ctx.fillStyle = shades[head.side[i]][Math.floor((head.order[i] / total) * (INK_SHADES - 1))]
         if (grow === 1) ctx.fillRect(x, y, s, s)
         else {
           ctx.beginPath()
-          ctx.roundRect(x + inset, y + inset, size, size, s * 0.3)
+          ctx.roundRect(x + inset, y + inset, size, size, size * 0.18)
           ctx.fill()
         }
       } else if (status === FRONTIER) {

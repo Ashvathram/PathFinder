@@ -22,7 +22,7 @@ const MOUSE: [string, string][] = [
   ['Shift-drag', 'Move around when zoomed in'],
 ]
 
-export function Shortcuts({ onClose }: { onClose(): void }) {
+export function Shortcuts({ onClose, onTutorial }: { onClose(): void; onTutorial(): void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => dialog.current?.showModal(), [])
   const table = (rows: [string, string][]) => (
@@ -44,6 +44,9 @@ export function Shortcuts({ onClose }: { onClose(): void }) {
             <Icon name="close" />
           </button>
         </div>
+        <button type="button" className="btn primary wide" onClick={onTutorial}>
+          Start the tutorial
+        </button>
         <h3>On the map</h3>
         {table(MOUSE)}
         <h3>Keyboard</h3>

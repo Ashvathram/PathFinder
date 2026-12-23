@@ -49,6 +49,24 @@ export function loadSession(): Session | null {
   }
 }
 
+const TOUR_KEY = 'pathfinder.tutorial'
+
+export function tutorialSeen(): boolean {
+  try {
+    return localStorage.getItem(TOUR_KEY) === 'seen'
+  } catch {
+    return false
+  }
+}
+
+export function markTutorialSeen() {
+  try {
+    localStorage.setItem(TOUR_KEY, 'seen')
+  } catch {
+    // It will simply be offered again.
+  }
+}
+
 const THEME_KEY = 'pathfinder.theme'
 
 export function loadTheme(): Theme {

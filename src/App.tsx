@@ -3,12 +3,22 @@ import { generate, type GeneratorId } from './core/generate'
 import { History } from './core/history'
 import { cloneMap, createMap, isUniform, OPEN, WALL, type MapData } from './core/map'
 import { randomSeed } from './core/rng'
-import { DEFAULT_OPTIONS, loadSession, loadTheme, saveSession, saveTheme } from './core/storage'
+import {
+  DEFAULT_OPTIONS,
+  loadSession,
+  loadTheme,
+  markTutorialSeen,
+  saveSession,
+  saveTheme,
+  tutorialSeen,
+} from './core/storage'
 import { Solver } from './engine/client'
 import { getAlgorithm, type AlgorithmId } from './engine/registry'
 import type { Options, RunResult } from './engine/run'
 import { Playhead } from './engine/trace'
 import { AlgorithmPicker } from './ui/AlgorithmPicker'
+import { ColourKey } from './ui/ColourKey'
+import { Guide } from './ui/Guide'
 import { Icon } from './ui/icons'
 import { MapMenu, type MapSize } from './ui/MapMenu'
 import { MapView, type Lane } from './ui/MapView'
@@ -17,6 +27,7 @@ import { Playback } from './ui/Playback'
 import { Shortcuts } from './ui/Shortcuts'
 import { ToolRail } from './ui/ToolRail'
 import { TOOLS, type ToolId } from './ui/tools'
+import { TOUR, tourMap, type TourState } from './ui/tour'
 
 const CELL_SIZE: Record<MapSize, number> = { small: 40, medium: 27, large: 17 }
 
@@ -28,6 +39,21 @@ function mapFor(width: number, height: number, size: MapSize): MapData {
   }
   const cell = CELL_SIZE[size]
   return createMap(odd(width / cell, 121), odd(height / cell, 81))
+}
+
+interface Tour {
+  step: number
+  done: boolean
+  /** How things stood when the step began, to notice what has changed. */
+  before: TourState
+  /** What to put back at the end. */
+  restore: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options; history: History<MapData> }
+}
+
+/** Space for the map, including the part the tutorial card borrows while it is open. */
+function stageSize(stage: HTMLElement) {
+  const { width, height } = stage.getBoundingClientRect()
+  return { width, height: height + (document.querySelector<HTMLElement>('.guide')?.offsetHeight ?? 0) }
 }
 
 const routeSteps = (result: RunResult) =>
@@ -52,6 +78,9 @@ export function App() {
   const [help, setHelp] = useState(false)
   const [inspect, setInspect] = useState<{ lane: number; cell: number } | null>(null)
   const [viewReset, setViewReset] = useState(0)
+  const [runs, setRuns] = useState(0)
+  const [tour, setTour] = useState<Tour | null>(null)
+  const [offer, setOffer] = useState(() => !tutorialSeen())
   const [, setHistoryTick] = useState(0)
 
   const stage = useRef<HTMLDivElement>(null)
@@ -106,7 +135,7 @@ export function App() {
   useEffect(() => {
     if (opened.current && results.length) return
     opened.current = true
-    const { width, height } = stage.current!.getBoundingClientRect()
+    const { width, height } = stageSize(stage.current!)
     const first = mapRef.current ?? generate(mapFor(width, height, 'medium'), 'terrain', randomSeed())
     commitMap(first)
     run('play', { map: first, active, options })
@@ -120,10 +149,11 @@ export function App() {
   }, [theme])
 
   useEffect(() => {
-    if (!map) return
+    // The tutorial's map is only borrowed; keep the person's own one saved.
+    if (!map || tour) return
     const timer = setTimeout(() => saveSession({ map, algorithms, race, options, speed }), 300)
     return () => clearTimeout(timer)
-  }, [map, algorithms, race, options, speed])
+  }, [map, algorithms, race, options, speed, tour])
 
   useEffect(() => {
     if (!playing) return
@@ -148,7 +178,11 @@ export function App() {
     setPosition(Math.max(0, Math.min(total, to)))
   }, [total])
 
-  const start = () => map && run('play', { map, active, options })
+  const start = () => {
+    if (!map) return
+    setRuns((n) => n + 1)
+    run('play', { map, active, options })
+  }
 
   const togglePlay = () => {
     if (!total || finished) start()
@@ -200,8 +234,60 @@ export function App() {
     run('show', { map: next, active, options })
   }
 
+  const now: TourState | null = map && { map, race, finished, runs }
+  if (tour && now && !tour.done && TOUR[tour.step].done?.(now, tour.before)) setTour({ ...tour, done: true })
+
+  const goTo = (step: number) => tour && now && setTour({ ...tour, step, done: false, before: now })
+
+  const load = (next: { map: MapData; algorithms: [AlgorithmId, AlgorithmId]; race: boolean; options: Options }) => {
+    solver.current?.cancel()
+    commitMap(next.map)
+    setAlgorithms(next.algorithms)
+    setRace(next.race)
+    setOptions(next.options)
+    setResults([])
+    setPosition(0)
+    setPlaying(false)
+    setInspect(null)
+  }
+
+  const startTour = () => {
+    if (!map) return
+    const restore = tour?.restore ?? { map, algorithms, race, options, history: history.current }
+    const lesson = tourMap(map)
+    history.current = new History()
+    load({ map: lesson, algorithms: ['astar', 'dijkstra'], race: false, options: DEFAULT_OPTIONS })
+    setTool('ridge')
+    setHelp(false)
+    setOffer(false)
+    markTutorialSeen()
+    setTour({ step: 0, done: false, before: { map: lesson, race: false, finished: false, runs }, restore })
+  }
+
+  const closeGuide = () => {
+    markTutorialSeen()
+    setOffer(false)
+    if (!tour) return
+    const { restore } = tour
+    history.current = restore.history
+    load(restore)
+    run('show', { map: restore.map, active: restore.race ? restore.algorithms : [restore.algorithms[0]], options: restore.options })
+    setTour(null)
+  }
+
+  const target = tour && !tour.done ? TOUR[tour.step].target : undefined
+  useEffect(() => {
+    const control = target && document.querySelector<HTMLElement>(`[data-tour="${target}"]`)
+    if (!control) return
+    control.dataset.spot = ''
+    control.scrollIntoView({ block: 'nearest', inline: 'center' })
+    return () => {
+      delete control.dataset.spot
+    }
+  }, [target])
+
   const blank = (cellSize: MapSize) => {
-    const { width, height } = stage.current!.getBoundingClientRect()
+    const { width, height } = stageSize(stage.current!)
     return mapFor(width, height, cellSize)
   }
 
@@ -284,11 +370,11 @@ export function App() {
               <AlgorithmPicker label="Second algorithm" value={algorithms[1]} conditions={conditions} onChange={(id) => change({ algorithms: [algorithms[0], id] })} />
             </>
           )}
-          <button type="button" className="btn" aria-pressed={race} title="Race two algorithms (V)" onClick={() => change({ race: !race })}>
+          <button type="button" className="btn" data-tour="race" aria-pressed={race} title="Race two algorithms (V)" onClick={() => change({ race: !race })}>
             Race
           </button>
         </div>
-        <button type="button" className="btn primary" onClick={start}>
+        <button type="button" className="btn primary" data-tour="run" onClick={start}>
           <Icon name="play" size={18} />
           Run
         </button>
@@ -312,8 +398,8 @@ export function App() {
           <button type="button" className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} title="Light or dark (T)" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
-          <button type="button" className="icon-btn wide-only" aria-label="Controls" title="Controls (?)" onClick={() => setHelp(true)}>
-            <Icon name="keyboard" />
+          <button type="button" className="icon-btn" aria-label="Help and tutorial" title="Help and tutorial (?)" onClick={() => setHelp(true)}>
+            <Icon name="help" />
           </button>
           <button type="button" className="icon-btn" aria-label="Details" title="Details" aria-pressed={panel} onClick={() => setPanel(!panel)}>
             <Icon name="panel" />
@@ -359,6 +445,20 @@ export function App() {
         )}
       </main>
 
+      <div className="below">
+        {(tour || offer) && (
+          <Guide
+            step={tour?.step ?? null}
+            done={tour?.done ?? false}
+            onStart={startTour}
+            onNext={() => goTo(tour!.step + 1)}
+            onBack={() => goTo(tour!.step - 1)}
+            onClose={closeGuide}
+          />
+        )}
+        <ColourKey theme={theme} algorithms={active} tool={tool} />
+      </div>
+
       {panel && (
         <aside aria-label="Details">
           <button type="button" className="icon-btn sheet-close" aria-label="Close details" onClick={() => setPanel(false)}>
@@ -389,7 +489,7 @@ export function App() {
         onStep={(by) => seek(Math.floor(position) + by)}
         onSpeed={setSpeed}
       />
-      {help && <Shortcuts onClose={() => setHelp(false)} />}
+      {help && <Shortcuts onClose={() => setHelp(false)} onTutorial={startTour} />}
     </div>
   )
 }
