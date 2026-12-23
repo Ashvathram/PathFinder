@@ -27,7 +27,7 @@ npm install
 npm run dev
 ```
 
-Accounts and the daily map need the [API](../pathfinder-backend) running as well. Everything else works without it.
+Accounts and the daily map need the [API](https://github.com/Ashvathram/pathfinder-api) running as well. Everything else works without it.
 
 `npm test` runs the test suite, `npm run lint` the linter, and `npm run build` makes a production build in `dist`.
 
@@ -56,4 +56,4 @@ Search times are the median of several runs without recording or drawing. Algori
 
 ## Put it online
 
-`render.yaml` sets this up as a free static site on Render and passes `/api` on to the [API](../pathfinder-backend). Deploy the API first; its readme has the steps.
+`render.yaml` sets this up as a free static site on Render and passes `/api` on to the [API](https://github.com/Ashvathram/pathfinder-api). Deploy the API first; its readme has the steps.
